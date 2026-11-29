@@ -1,0 +1,86 @@
+name: Android baseline (pinned SDK)
+on:
+  push:
+    branches: [feature/stereo-recording]
+    paths: ['.github/workflows/android-baseline.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 180
+    env:
+      SDK_SHA: dde596165b4d1b914d1ca6e1a453a73b82332e25
+      APP_SHA: bab0982989a1b70ac01f48ed0bed76f02b9b0f04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: bab0982989a1b70ac01f48ed0bed76f02b9b0f04
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Install build tools
+        shell: bash
+        run: |
+          set -euxo pipefail
+          sudo apt-get update
+          sudo apt-get install -y cmake ninja-build yasm nasm doxygen meson pkg-config perl python3-pystache python3-six python3-graphviz rsync
+          sdkmanager "platforms;android-34" "platforms;android-37" "platform-tools"
+          curl -fL --retry 3 https://dl.google.com/android/repository/android-ndk-r30-linux.zip -o "$RUNNER_TEMP/ndk.zip"
+          unzip -q "$RUNNER_TEMP/ndk.zip" -d "$RUNNER_TEMP"
+          rm "$RUNNER_TEMP/ndk.zip"
+          echo "ANDROID_NDK_HOME=$RUNNER_TEMP/android-ndk-r30" >> "$GITHUB_ENV"
+          echo "$RUNNER_TEMP/android-ndk-r30" >> "$GITHUB_PATH"
+      - name: Clone pinned SDK and dependencies
+        shell: bash
+        run: |
+          set -euxo pipefail
+          git clone https://github.com/remynicol/linphone-sdk.git "$RUNNER_TEMP/linphone-sdk"
+          cd "$RUNNER_TEMP/linphone-sdk"
+          git checkout --detach "$SDK_SHA"
+          test "$(git rev-parse HEAD)" = "$SDK_SHA"
+          git submodule init
+          git config submodule.bcg729.url https://gitlab.linphone.org/BC/public/bcg729.git
+          git config submodule.bcmatroska2.url https://gitlab.linphone.org/BC/public/bcmatroska2.git
+          git submodule update --init --recursive --jobs 4
+      - name: Build ARM64 SDK
+        shell: bash
+        run: |
+          set -euxo pipefail
+          cd "$RUNNER_TEMP/linphone-sdk"
+          cmake --preset=android-sdk -G Ninja -B build-android -DCMAKE_BUILD_TYPE=RelWithDebInfo -DLINPHONESDK_ANDROID_ARCHS=arm64 -DENABLE_MKV=ON
+          cmake --build build-android --parallel 2
+          test -f build-android/maven_repository/org/linphone/linphone-sdk-android/maven-metadata.xml
+      - name: Build debug APK using only local SDK
+        shell: bash
+        run: |
+          set -euxo pipefail
+          test "$(git rev-parse HEAD)" = "$APP_SHA"
+          local_sdk="$RUNNER_TEMP/linphone-sdk/build-android"
+          test -f "$local_sdk/maven_repository/org/linphone/linphone-sdk-android/maven-metadata.xml"
+          # Upstream supports a distinct debug package, preserving the installed official app.
+          sed -i 's/val useDifferentPackageNameForDebugBuild = false/val useDifferentPackageNameForDebugBuild = true/' app/build.gradle.kts
+          chmod +x gradlew
+          ./gradlew --no-daemon -PLinphoneSdkBuildDir="$local_sdk" assembleDebug 2>&1 | tee "$RUNNER_TEMP/android-build.log"
+          grep -F 'Using locally built SDK from maven repository' "$RUNNER_TEMP/android-build.log"
+          ! grep -F 'Using CI built SDK from maven repository' "$RUNNER_TEMP/android-build.log"
+          apk=$(find app/build/outputs/apk/debug -name '*.apk' -print -quit)
+          test -n "$apk"
+          unzip -Z1 "$apk" | grep 'lib/arm64-v8a/' > "$RUNNER_TEMP/apk-native-libraries.txt"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: linphone-android-baseline-arm64-debug
+          path: app/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: android-baseline-logs
+          path: |
+            ${{ runner.temp }}/android-build.log
+            ${{ runner.temp }}/apk-native-libraries.txt
+          if-no-files-found: ignore
