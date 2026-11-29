@@ -23,12 +23,17 @@ jobs:
         with:
           distribution: temurin
           java-version: '21'
+      - name: Set up Android SDK command-line tools
+        uses: android-actions/setup-android@v3
+        with:
+          packages: platform-tools
       - name: Install build tools
         shell: bash
         run: |
           set -euxo pipefail
           sudo apt-get update
           sudo apt-get install -y cmake ninja-build yasm nasm doxygen meson pkg-config perl python3-pystache python3-six python3-graphviz rsync
+          command -v sdkmanager
           sdkmanager "platforms;android-34" "platforms;android-37" "platform-tools"
           curl -fL --retry 3 https://dl.google.com/android/repository/android-ndk-r30-linux.zip -o "$RUNNER_TEMP/ndk.zip"
           unzip -q "$RUNNER_TEMP/ndk.zip" -d "$RUNNER_TEMP"
