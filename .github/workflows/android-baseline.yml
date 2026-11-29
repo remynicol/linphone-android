@@ -13,12 +13,23 @@ jobs:
     env:
       SDK_SHA: dde596165b4d1b914d1ca6e1a453a73b82332e25
       APP_SHA: bab0982989a1b70ac01f48ed0bed76f02b9b0f04
-      CCACHE_DIR: ${{ runner.temp }}/linphone-ccache
+      CCACHE_DIR: /home/runner/.cache/linphone-ccache
       CCACHE_MAXSIZE: 3G
-      CCACHE_BASEDIR: ${{ runner.temp }}/linphone-sdk
       CMAKE_C_COMPILER_LAUNCHER: ccache
       CMAKE_CXX_COMPILER_LAUNCHER: ccache
     steps:
+      - name: Require durable Android signing credentials
+        shell: bash
+        env:
+          SIGNING_KEY_B64: ${{ secrets.ANDROID_SIGNING_KEY_B64 }}
+          SIGNING_PASSWORD: ${{ secrets.ANDROID_SIGNING_PASSWORD }}
+          EXPECTED_CERT_SHA256: ${{ vars.ANDROID_SIGNING_CERT_SHA256 }}
+        run: |
+          set -euo pipefail
+          if [[ -z "$SIGNING_KEY_B64" || -z "$SIGNING_PASSWORD" || ! "$EXPECTED_CERT_SHA256" =~ ^[0-9a-fA-F]{64}$ ]]; then
+            echo "::error::Configure durable signing credentials before building (see ci/ANDROID_SIGNING.md)."
+            exit 1
+          fi
       - uses: actions/checkout@v4
         with:
           ref: bab0982989a1b70ac01f48ed0bed76f02b9b0f04
@@ -104,6 +115,7 @@ jobs:
         run: |
           set -euxo pipefail
           cd "$RUNNER_TEMP/linphone-sdk"
+          export CCACHE_BASEDIR="$RUNNER_TEMP/linphone-sdk"
           cmake --preset=android-sdk -G Ninja -B build-android -DCMAKE_BUILD_TYPE=RelWithDebInfo -DLINPHONESDK_ANDROID_ARCHS=arm64 -DENABLE_MKV=ON
           java -version
           cmake --build build-android --parallel 2 2>&1 | tee "$RUNNER_TEMP/sdk-build.log"
@@ -145,10 +157,34 @@ jobs:
           apk=$(find app/build/outputs/apk/debug -name '*.apk' -print -quit)
           test -n "$apk"
           unzip -Z1 "$apk" | grep 'lib/arm64-v8a/' > "$RUNNER_TEMP/apk-native-libraries.txt"
+      - name: Sign APK with permanent key and verify certificate
+        shell: bash
+        env:
+          SIGNING_KEY_B64: ${{ secrets.ANDROID_SIGNING_KEY_B64 }}
+          SIGNING_PASSWORD: ${{ secrets.ANDROID_SIGNING_PASSWORD }}
+          EXPECTED_CERT_SHA256: ${{ vars.ANDROID_SIGNING_CERT_SHA256 }}
+        run: |
+          set -euo pipefail
+          umask 077
+          keyfile="$(mktemp "$RUNNER_TEMP/linphone-signing.XXXXXX.p12")"
+          trap 'rm -f "$keyfile"' EXIT
+          printf '%s' "$SIGNING_KEY_B64" | base64 --decode > "$keyfile"
+          unset SIGNING_KEY_B64
+          apksigner="$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort -V | tail -n 1)"
+          test -x "$apksigner"
+          apk="$(find app/build/outputs/apk/debug -name '*.apk' -print -quit)"
+          test -f "$apk"
+          mkdir -p "$RUNNER_TEMP/signed-apk"
+          signed="$RUNNER_TEMP/signed-apk/linphone-arm64.apk"
+          "$apksigner" sign --ks "$keyfile" --ks-type PKCS12 --ks-pass env:SIGNING_PASSWORD --key-pass env:SIGNING_PASSWORD --out "$signed" "$apk"
+          "$apksigner" verify --verbose --print-certs "$signed" | tee "$RUNNER_TEMP/signing-verification.txt"
+          actual="$(sed -n 's/^Signer #1 certificate SHA-256 digest: //p' "$RUNNER_TEMP/signing-verification.txt")"
+          test "${actual,,}" = "${EXPECTED_CERT_SHA256,,}"
+          test "$(grep -c '^Signer #[0-9][0-9]* certificate SHA-256 digest:' "$RUNNER_TEMP/signing-verification.txt")" -eq 1
       - uses: actions/upload-artifact@v4
         with:
-          name: linphone-android-baseline-arm64-debug
-          path: app/build/outputs/apk/debug/*.apk
+          name: linphone-android-arm64-signed
+          path: ${{ runner.temp }}/signed-apk/linphone-arm64.apk
           retention-days: 14
           if-no-files-found: error
       - name: Save Gradle dependencies even on failure
@@ -168,5 +204,6 @@ jobs:
             ${{ runner.temp }}/sdk-build.log
             ${{ runner.temp }}/android-build.log
             ${{ runner.temp }}/apk-native-libraries.txt
+            ${{ runner.temp }}/signing-verification.txt
           retention-days: 7
           if-no-files-found: ignore
