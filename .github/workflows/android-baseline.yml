@@ -26,6 +26,7 @@ jobs:
       - name: Set up Android SDK command-line tools
         uses: android-actions/setup-android@v3
         with:
+          cmdline-tools-version: '15859902'
           packages: platform-tools
       - name: Install build tools
         shell: bash
@@ -34,7 +35,11 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y cmake ninja-build yasm nasm doxygen meson pkg-config perl python3-pystache python3-six python3-graphviz rsync
           command -v sdkmanager
-          sdkmanager "platforms;android-34" "platforms;android-37" "platform-tools"
+          sdkmanager --version
+          sdkmanager --list --channel=3 > "$RUNNER_TEMP/sdk-packages.txt"
+          grep -E "platforms;android-(34|37)|build-tools;37" "$RUNNER_TEMP/sdk-packages.txt" || true
+          sdkmanager --channel=3 "platforms;android-34" "platforms;android-37" "platform-tools"
+          test -f "$ANDROID_HOME/platforms/android-37/android.jar"
           curl -fL --retry 3 https://dl.google.com/android/repository/android-ndk-r30-linux.zip -o "$RUNNER_TEMP/ndk.zip"
           unzip -q "$RUNNER_TEMP/ndk.zip" -d "$RUNNER_TEMP"
           rm "$RUNNER_TEMP/ndk.zip"
@@ -86,6 +91,7 @@ jobs:
         with:
           name: android-baseline-logs
           path: |
+            ${{ runner.temp }}/sdk-packages.txt
             ${{ runner.temp }}/android-build.log
             ${{ runner.temp }}/apk-native-libraries.txt
           if-no-files-found: ignore
