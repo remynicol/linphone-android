@@ -57,14 +57,26 @@ jobs:
           git config submodule.bcg729.url https://gitlab.linphone.org/BC/public/bcg729.git
           git config submodule.bcmatroska2.url https://gitlab.linphone.org/BC/public/bcmatroska2.git
           git submodule update --init --recursive --jobs 4
+      # The upstream SDK R30 build image uses JDK 17; the app requires JDK 21.
+      - name: Set up Java 17 for SDK packaging
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
       - name: Build ARM64 SDK
         shell: bash
         run: |
           set -euxo pipefail
           cd "$RUNNER_TEMP/linphone-sdk"
           cmake --preset=android-sdk -G Ninja -B build-android -DCMAKE_BUILD_TYPE=RelWithDebInfo -DLINPHONESDK_ANDROID_ARCHS=arm64 -DENABLE_MKV=ON
-          cmake --build build-android --parallel 2
+          java -version
+          cmake --build build-android --parallel 2 2>&1 | tee "$RUNNER_TEMP/sdk-build.log"
           test -f build-android/maven_repository/org/linphone/linphone-sdk-android/maven-metadata.xml
+      - name: Set up Java 21 for Android application
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
       - name: Build debug APK using only local SDK
         shell: bash
         run: |
@@ -92,6 +104,7 @@ jobs:
           name: android-baseline-logs
           path: |
             ${{ runner.temp }}/sdk-packages.txt
+            ${{ runner.temp }}/sdk-build.log
             ${{ runner.temp }}/android-build.log
             ${{ runner.temp }}/apk-native-libraries.txt
           if-no-files-found: ignore
