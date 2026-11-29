@@ -190,36 +190,8 @@ jobs:
           signed="$RUNNER_TEMP/signed-apk/linphone-arm64.apk"
           "$apksigner" sign --ks "$keyfile" --ks-type PKCS12 --ks-pass env:SIGNING_PASSWORD --key-pass env:SIGNING_PASSWORD --out "$signed" "$apk"
           "$apksigner" verify --verbose --print-certs "$signed" | tee "$RUNNER_TEMP/signing-verification.txt"
-          # apksigner reports either "Signer #1 certificate ..." or
-          # "V3.0 Signer: certificate ..." depending on build-tools version.
-          grep -Eq '^Number of signers: 1[[:space:]]*
-      - uses: actions/upload-artifact@v4
-        with:
-          name: linphone-android-arm64-signed
-          path: ${{ runner.temp }}/signed-apk/linphone-arm64.apk
-          retention-days: 14
-          if-no-files-found: error
-      - name: Save Gradle dependencies even on failure
-        if: always()
-        uses: actions/cache/save@v4
-        with:
-          path: |
-            ~/.gradle/caches/modules-2
-            ~/.gradle/wrapper/dists
-          key: ${{ steps.gradle-cache.outputs.cache-primary-key }}
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: android-baseline-logs
-          path: |
-            ${{ runner.temp }}/sdk-packages.txt
-            ${{ runner.temp }}/sdk-build.log
-            ${{ runner.temp }}/android-build.log
-            ${{ runner.temp }}/apk-native-libraries.txt
-            ${{ runner.temp }}/signing-verification.txt
-          retention-days: 7
-          if-no-files-found: ignore
- "$RUNNER_TEMP/signing-verification.txt"
+          # Accept legacy and modern apksigner certificate output.
+          grep -Eq '^Number of signers: 1[[:space:]]*$' "$RUNNER_TEMP/signing-verification.txt"
           actual="$(sed -nE 's/^(Signer #[0-9]+ |V[0-9.]+ Signer: )certificate SHA-256 digest: ([0-9a-fA-F]{64})[[:space:]]*$/\2/p' "$RUNNER_TEMP/signing-verification.txt" | tr '[:upper:]' '[:lower:]' | sort -u)"
           test "$actual" = "${EXPECTED_CERT_SHA256,,}" || { echo "::error::APK signing certificate mismatch"; exit 1; }
           echo "APK signature and permanent certificate verified."
