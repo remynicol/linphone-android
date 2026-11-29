@@ -38,8 +38,8 @@ jobs:
           sdkmanager --version
           sdkmanager --list --channel=3 > "$RUNNER_TEMP/sdk-packages.txt"
           grep -E "platforms;android-(34|37)|build-tools;37" "$RUNNER_TEMP/sdk-packages.txt" || true
-          sdkmanager --channel=3 "platforms;android-34" "platforms;android-37" "platform-tools"
-          test -f "$ANDROID_HOME/platforms/android-37/android.jar"
+          sdkmanager "platforms;android-34" "platforms;android-37.0" "platform-tools"
+          test -f "$ANDROID_HOME/platforms/android-37.0/android.jar"
           curl -fL --retry 3 https://dl.google.com/android/repository/android-ndk-r30-linux.zip -o "$RUNNER_TEMP/ndk.zip"
           unzip -q "$RUNNER_TEMP/ndk.zip" -d "$RUNNER_TEMP"
           rm "$RUNNER_TEMP/ndk.zip"
