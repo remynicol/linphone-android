@@ -30,6 +30,18 @@ jobs:
             echo "::error::Configure durable signing credentials before building (see ci/ANDROID_SIGNING.md)."
             exit 1
           fi
+          umask 077
+          keyfile="$(mktemp "$RUNNER_TEMP/linphone-preflight.XXXXXX.p12")"
+          trap 'rm -f "$keyfile"' EXIT
+          printf '%s' "$SIGNING_KEY_B64" | base64 --decode > "$keyfile"
+          unset SIGNING_KEY_B64
+          # Never write an unencrypted private key to disk or print it.
+          actual="$(openssl pkcs12 -in "$keyfile" -passin env:SIGNING_PASSWORD -clcerts -nokeys | openssl x509 -outform DER | sha256sum | cut -d ' ' -f 1)"
+          test "${actual,,}" = "${EXPECTED_CERT_SHA256,,}" || { echo "::error::Signing certificate fingerprint mismatch"; exit 1; }
+          cert_pub="$(openssl pkcs12 -in "$keyfile" -passin env:SIGNING_PASSWORD -clcerts -nokeys | openssl x509 -pubkey -noout | openssl pkey -pubin -outform DER | sha256sum | cut -d ' ' -f 1)"
+          key_pub="$(openssl pkcs12 -in "$keyfile" -passin env:SIGNING_PASSWORD -nocerts -nodes | openssl pkey -pubout -outform DER | sha256sum | cut -d ' ' -f 1)"
+          test "$cert_pub" = "$key_pub" || { echo "::error::Signing key does not match certificate"; exit 1; }
+          echo "Persistent signing key, password and certificate fingerprint verified."
       - uses: actions/checkout@v4
         with:
           ref: bab0982989a1b70ac01f48ed0bed76f02b9b0f04
