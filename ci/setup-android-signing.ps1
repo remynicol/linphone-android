@@ -55,10 +55,10 @@ function Set-GitHubSecret([string]$Name, [string]$Value) {
     $start.Arguments = "secret set $Name --repo $repo"
     $start.UseShellExecute = $false
     $start.RedirectStandardInput = $true
-    $start.StandardInputEncoding = New-Object System.Text.UTF8Encoding($false)
     $process = [System.Diagnostics.Process]::Start($start)
     try {
-        $process.StandardInput.Write($Value)
+        $bytes = [System.Text.Encoding]::UTF8.GetBytes($Value)
+        $process.StandardInput.BaseStream.Write($bytes, 0, $bytes.Length)
         $process.StandardInput.Close()
         $process.WaitForExit()
         if ($process.ExitCode -ne 0) { throw "GitHub secret update failed: $Name" }
