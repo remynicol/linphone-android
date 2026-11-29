@@ -13,6 +13,11 @@ jobs:
     env:
       SDK_SHA: dde596165b4d1b914d1ca6e1a453a73b82332e25
       APP_SHA: bab0982989a1b70ac01f48ed0bed76f02b9b0f04
+      CCACHE_DIR: ${{ runner.temp }}/linphone-ccache
+      CCACHE_MAXSIZE: 3G
+      CCACHE_BASEDIR: ${{ runner.temp }}/linphone-sdk
+      CMAKE_C_COMPILER_LAUNCHER: ccache
+      CMAKE_CXX_COMPILER_LAUNCHER: ccache
     steps:
       - uses: actions/checkout@v4
         with:
@@ -28,24 +33,53 @@ jobs:
         with:
           cmdline-tools-version: '15859902'
           packages: platform-tools
+      - name: Restore exact SDK Maven repository
+        id: sdk-cache
+        uses: actions/cache/restore@v4
+        with:
+          path: ${{ runner.temp }}/linphone-sdk/build-android/maven_repository
+          key: android-aar-v1-ubuntu24-arm64-r30-jdk17-mkv-${{ env.SDK_SHA }}
+      - name: Restore native compilation cache
+        id: native-cache
+        if: steps.sdk-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/restore@v4
+        with:
+          path: ${{ env.CCACHE_DIR }}
+          key: android-ccache-v1-ubuntu24-arm64-r30-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: |
+            android-ccache-v1-ubuntu24-arm64-r30-
+      - name: Restore Gradle dependencies
+        id: gradle-cache
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            ~/.gradle/caches/modules-2
+            ~/.gradle/wrapper/dists
+          key: android-gradle-v1-ubuntu24-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: |
+            android-gradle-v1-ubuntu24-
       - name: Install build tools
         shell: bash
         run: |
           set -euxo pipefail
           sudo apt-get update
-          sudo apt-get install -y cmake ninja-build yasm nasm doxygen meson pkg-config perl python3-pystache python3-six python3-graphviz rsync
+          sudo apt-get install -y cmake ninja-build yasm nasm doxygen meson pkg-config perl python3-pystache python3-six python3-graphviz rsync ccache
           command -v sdkmanager
           sdkmanager --version
           sdkmanager --list --channel=3 > "$RUNNER_TEMP/sdk-packages.txt"
           grep -E "platforms;android-(34|37)|build-tools;37" "$RUNNER_TEMP/sdk-packages.txt" || true
           sdkmanager "platforms;android-34" "platforms;android-37.0" "platform-tools"
           test -f "$ANDROID_HOME/platforms/android-37.0/android.jar"
-          curl -fL --retry 3 https://dl.google.com/android/repository/android-ndk-r30-linux.zip -o "$RUNNER_TEMP/ndk.zip"
-          unzip -q "$RUNNER_TEMP/ndk.zip" -d "$RUNNER_TEMP"
-          rm "$RUNNER_TEMP/ndk.zip"
-          echo "ANDROID_NDK_HOME=$RUNNER_TEMP/android-ndk-r30" >> "$GITHUB_ENV"
-          echo "$RUNNER_TEMP/android-ndk-r30" >> "$GITHUB_PATH"
+          if [[ "${{ steps.sdk-cache.outputs.cache-hit }}" != "true" ]]; then
+            curl -fL --retry 3 https://dl.google.com/android/repository/android-ndk-r30-linux.zip -o "$RUNNER_TEMP/ndk.zip"
+            unzip -q "$RUNNER_TEMP/ndk.zip" -d "$RUNNER_TEMP"
+            rm "$RUNNER_TEMP/ndk.zip"
+            echo "ANDROID_NDK_HOME=$RUNNER_TEMP/android-ndk-r30" >> "$GITHUB_ENV"
+            echo "$RUNNER_TEMP/android-ndk-r30" >> "$GITHUB_PATH"
+            ccache --zero-stats
+          fi
       - name: Clone pinned SDK and dependencies
+        if: steps.sdk-cache.outputs.cache-hit != 'true'
         shell: bash
         run: |
           set -euxo pipefail
@@ -59,11 +93,13 @@ jobs:
           git submodule update --init --recursive --jobs 4
       # The upstream SDK R30 build image uses JDK 17; the app requires JDK 21.
       - name: Set up Java 17 for SDK packaging
+        if: steps.sdk-cache.outputs.cache-hit != 'true'
         uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '17'
       - name: Build ARM64 SDK
+        if: steps.sdk-cache.outputs.cache-hit != 'true'
         shell: bash
         run: |
           set -euxo pipefail
@@ -72,6 +108,22 @@ jobs:
           java -version
           cmake --build build-android --parallel 2 2>&1 | tee "$RUNNER_TEMP/sdk-build.log"
           test -f build-android/maven_repository/org/linphone/linphone-sdk-android/maven-metadata.xml
+      - name: Save exact SDK Maven repository before app build
+        if: steps.sdk-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: ${{ runner.temp }}/linphone-sdk/build-android/maven_repository
+          key: android-aar-v1-ubuntu24-arm64-r30-jdk17-mkv-${{ env.SDK_SHA }}
+      - name: Native cache statistics
+        if: always() && steps.sdk-cache.outputs.cache-hit != 'true'
+        shell: bash
+        run: ccache --show-stats || true
+      - name: Save native cache even after a build failure
+        if: always() && steps.sdk-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: ${{ env.CCACHE_DIR }}
+          key: ${{ steps.native-cache.outputs.cache-primary-key }}
       - name: Set up Java 21 for Android application
         uses: actions/setup-java@v4
         with:
@@ -97,7 +149,16 @@ jobs:
         with:
           name: linphone-android-baseline-arm64-debug
           path: app/build/outputs/apk/debug/*.apk
+          retention-days: 14
           if-no-files-found: error
+      - name: Save Gradle dependencies even on failure
+        if: always()
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            ~/.gradle/caches/modules-2
+            ~/.gradle/wrapper/dists
+          key: ${{ steps.gradle-cache.outputs.cache-primary-key }}
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -107,4 +168,5 @@ jobs:
             ${{ runner.temp }}/sdk-build.log
             ${{ runner.temp }}/android-build.log
             ${{ runner.temp }}/apk-native-libraries.txt
+          retention-days: 7
           if-no-files-found: ignore
