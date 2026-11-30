@@ -1,4 +1,4 @@
-name: Android baseline (pinned SDK)
+name: Android recording qualification (pinned SDK and app)
 on:
   push:
     branches: [feature/stereo-recording]
@@ -11,8 +11,8 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 180
     env:
-      SDK_SHA: dde596165b4d1b914d1ca6e1a453a73b82332e25
-      APP_SHA: bab0982989a1b70ac01f48ed0bed76f02b9b0f04
+      SDK_SHA: ee92e9e8c084d2a19640a8c7411dddbd3543ee36
+      APP_SHA: ce30b95b5304dcaa51edcbe281864e9ec2c0728b
       CCACHE_DIR: /home/runner/.cache/linphone-ccache
       CCACHE_MAXSIZE: 3G
       CMAKE_C_COMPILER_LAUNCHER: ccache
@@ -44,7 +44,7 @@ jobs:
           echo "Persistent signing key, password and certificate fingerprint verified."
       - uses: actions/checkout@v4
         with:
-          ref: bab0982989a1b70ac01f48ed0bed76f02b9b0f04
+          ref: ce30b95b5304dcaa51edcbe281864e9ec2c0728b
           fetch-depth: 0
           persist-credentials: false
       - uses: actions/setup-java@v4
