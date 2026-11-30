@@ -156,6 +156,13 @@ class CorePreferences
         }
 
     @get:AnyThread @set:WorkerThread
+    var callRecordingSeparateChannels: Boolean
+        get() = config.getBool("sound", "recording_separate_channels", false)
+        set(value) {
+            config.setBool("sound", "recording_separate_channels", value)
+        }
+
+    @get:AnyThread @set:WorkerThread
     var showDialogWhenCallingDeviceUuidDirectly: Boolean
         get() = config.getBool("app", "show_confirmation_dialog_zrtp_trust_call", true)
         set(value) {
