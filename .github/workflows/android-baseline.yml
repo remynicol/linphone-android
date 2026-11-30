@@ -11,7 +11,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 180
     env:
-      SDK_SHA: ee92e9e8c084d2a19640a8c7411dddbd3543ee36
+      SDK_SHA: 1396b27dda9353251fa802c1f3597c4d7536557f
       APP_SHA: ce30b95b5304dcaa51edcbe281864e9ec2c0728b
       CCACHE_DIR: /home/runner/.cache/linphone-ccache
       CCACHE_MAXSIZE: 3G
