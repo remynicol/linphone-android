@@ -12,7 +12,7 @@ jobs:
     timeout-minutes: 180
     env:
       SDK_SHA: 1396b27dda9353251fa802c1f3597c4d7536557f
-      APP_SHA: aa1e2770561aeaa53ca2dbc005146857776965c9
+      APP_SHA: c5a859a1edb24f0e316dd5df7d8b8e81fd91e066
       CCACHE_DIR: /home/runner/.cache/linphone-ccache
       CCACHE_MAXSIZE: 3G
       CMAKE_C_COMPILER_LAUNCHER: ccache
@@ -44,7 +44,7 @@ jobs:
           echo "Persistent signing key, password and certificate fingerprint verified."
       - uses: actions/checkout@v4
         with:
-          ref: aa1e2770561aeaa53ca2dbc005146857776965c9
+          ref: c5a859a1edb24f0e316dd5df7d8b8e81fd91e066
           fetch-depth: 0
           persist-credentials: false
       - uses: actions/setup-java@v4
