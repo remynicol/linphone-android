@@ -216,6 +216,8 @@
     <string name="settings_calls_enable_fec_title">Activer la FEC vidéo</string>
     <string name="settings_calls_vibrate_while_ringing_title">Vibration lors de l\'appel</string>
     <string name="settings_calls_auto_record_title">Enregistrement automatique des appels</string>
+    <string name="settings_calls_separate_recording_channels_title">Séparer les canaux audio</string>
+    <string name="settings_calls_separate_recording_channels_subtitle">Votre voix à gauche, celle du correspondant à droite.</string>
     <string name="settings_calls_change_ringtone_title">Changer de sonnerie</string>
     <string name="settings_calls_change_ringtone_pick_title">Choisissez la sonnerie</string>
     <string name="settings_calls_change_ringtone_picker_unavailable_toast">Le sélectionneur de sonnerie n\'est pas disponible !</string>

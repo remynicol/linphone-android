@@ -90,6 +90,7 @@ class SettingsViewModel
     val vibrateDuringIncomingCall = MutableLiveData<Boolean>()
 
     val autoRecordCalls = MutableLiveData<Boolean>()
+    val separateCallRecordingChannels = MutableLiveData<Boolean>()
 
     val showRingtonePickerEvent = MutableLiveData<Event<Uri?>>()
 
@@ -348,6 +349,7 @@ class SettingsViewModel
             videoFecEnabled.postValue(core.isFecEnabled)
             vibrateDuringIncomingCall.postValue(core.isVibrationOnIncomingCallEnabled)
             autoRecordCalls.postValue(corePreferences.automaticallyStartCallRecording)
+            separateCallRecordingChannels.postValue(corePreferences.callRecordingSeparateChannels)
             useSmffForCallRecording.postValue(corePreferences.callRecordingUseSmffFormat)
 
             useWifiOnly.postValue(core.isWifiOnlyEnabled)
@@ -527,6 +529,15 @@ class SettingsViewModel
         coreContext.postOnCoreThread {
             corePreferences.automaticallyStartCallRecording = newValue
             autoRecordCalls.postValue(newValue)
+        }
+    }
+
+    @UiThread
+    fun toggleSeparateCallRecordingChannels() {
+        val newValue = separateCallRecordingChannels.value == false
+        coreContext.postOnCoreThread {
+            corePreferences.callRecordingSeparateChannels = newValue
+            separateCallRecordingChannels.postValue(corePreferences.callRecordingSeparateChannels)
         }
     }
 
