@@ -534,12 +534,9 @@ class SettingsViewModel
 
     @UiThread
     fun toggleSeparateCallRecordingChannels() {
-        if (autoRecordCalls.value != true) return
         val newValue = separateCallRecordingChannels.value == false
         coreContext.postOnCoreThread {
-            if (corePreferences.automaticallyStartCallRecording) {
-                corePreferences.callRecordingSeparateChannels = newValue
-            }
+            corePreferences.callRecordingSeparateChannels = newValue
             separateCallRecordingChannels.postValue(corePreferences.callRecordingSeparateChannels)
         }
     }
