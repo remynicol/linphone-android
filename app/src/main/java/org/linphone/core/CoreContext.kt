@@ -201,7 +201,7 @@ class CoreContext
         }
     }
 
-    private var previousCallState = Call.State.Idle
+    private val callStates = mutableMapOf<Call, Call.State>()
 
     private val coreListener = object : CoreListenerStub() {
         @WorkerThread
@@ -322,7 +322,12 @@ class CoreContext
             state: Call.State?,
             message: String
         ) {
-            val currentState = call.state
+            val currentState = state ?: call.state
+            val previousCallState = if (currentState == Call.State.Released) {
+                callStates.remove(call)
+            } else {
+                callStates.put(call, currentState)
+            }
             Log.i(
                 "$TAG Call [${call.remoteAddress.asStringUriOnly()}] state changed [$currentState]"
             )
@@ -399,11 +404,11 @@ class CoreContext
                 }
                 Call.State.StreamsRunning -> {
                     if (previousCallState == Call.State.Connected) {
-                        if (corePreferences.automaticallyStartCallRecording && !call.params.isRecording) {
-                            if (call.conference == null) { // TODO: FIXME: Conference recordings are currently disabled
-                                Log.i("$TAG Auto record calls is enabled, starting it now")
-                                call.startRecording()
-                            }
+                        if (corePreferences.automaticallyStartCallRecording && !corePreferences.disableCallRecordings &&
+                            !call.isRecording && call.conference == null
+                        ) {
+                            Log.i("$TAG Auto record calls is enabled, starting it now")
+                            call.startRecording()
                         }
 
                         if (core.isInBackground) {
@@ -429,8 +434,6 @@ class CoreContext
                 else -> {
                 }
             }
-
-            previousCallState = currentState
         }
 
         @WorkerThread
