@@ -90,6 +90,7 @@ class SettingsViewModel
     val vibrateDuringIncomingCall = MutableLiveData<Boolean>()
 
     val autoRecordCalls = MutableLiveData<Boolean>()
+    val separateCallRecordingChannels = MutableLiveData<Boolean>()
 
     val enableVuMeters = MutableLiveData<Boolean>()
 
@@ -357,6 +358,8 @@ class SettingsViewModel
             videoFecEnabled.postValue(core.isFecEnabled)
             vibrateDuringIncomingCall.postValue(core.isVibrationOnIncomingCallEnabled)
             autoRecordCalls.postValue(corePreferences.automaticallyStartCallRecording)
+            separateCallRecordingChannels.postValue(corePreferences.callRecordingSeparateChannels)
+            separateCallRecordingChannels.postValue(corePreferences.callRecordingSeparateChannels)
             useSmffForCallRecording.postValue(corePreferences.callRecordingUseSmffFormat)
             callRedirectionService.postValue(corePreferences.useCallRedirectionService)
 
