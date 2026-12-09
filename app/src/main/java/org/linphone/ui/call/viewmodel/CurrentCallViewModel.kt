@@ -268,6 +268,7 @@ class CurrentCallViewModel
     val isScreenLocked = MutableLiveData<Boolean>()
 
     lateinit var currentCall: Call
+    private var recordingForCurrentCall = false
 
     private val contactsListener = object : ContactsListener {
         @WorkerThread
@@ -377,14 +378,6 @@ class CurrentCallViewModel
                 } else if (call.state == Call.State.StreamsRunning) {
                     videoUpdateInProgress.postValue(false)
                     updateCallDuration()
-                    if (corePreferences.automaticallyStartCallRecording) {
-                        val recording = call.params.isRecording
-                        isRecording.postValue(recording)
-                        if (recording) {
-                            showRecordingToast()
-                        }
-                    }
-
                     // MediaEncryption None & SRTP won't be notified through onEncryptionChanged callback,
                     // we have to do it manually to leave the "wait for encryption" state
                     when (call.currentParams.mediaEncryption) {
@@ -475,6 +468,13 @@ class CurrentCallViewModel
 
             if (LinphoneUtils.isCallEnding(call.state)) {
                 waitingForEncryptionInfo.postValue(false)
+            }
+
+            if (call == currentCall) {
+                // Let the Core finish delivering this event, including its automatic recording callback.
+                coreContext.postOnCoreThread {
+                    if (call == currentCall) refreshRecordingState(call)
+                }
             }
 
             updateProximitySensor()
@@ -855,21 +855,21 @@ class CurrentCallViewModel
     fun toggleRecording() {
         coreContext.postOnCoreThread {
             if (::currentCall.isInitialized) {
-                val recording = if (currentCall.params.isRecording) {
+                val call = currentCall
+                val wasRecording = call.isRecording
+                if (wasRecording) {
                     Log.i("$TAG Stopping call recording")
-                    currentCall.stopRecording()
-                    false
+                    call.stopRecording()
                 } else {
                     Log.i("$TAG Starting call recording")
-                    currentCall.startRecording()
-                    true
+                    call.startRecording()
                 }
 
-                isRecording.postValue(recording)
-                if (recording) {
-                    showRecordingToast()
-                } else {
-                    showGreenToast(R.string.call_has_been_recorded, R.drawable.record_fill)
+                if (call == currentCall) {
+                    refreshRecordingState(call)
+                    if (wasRecording && !recordingForCurrentCall) {
+                        showGreenToast(R.string.call_has_been_recorded, R.drawable.record_fill)
+                    }
                 }
             }
         }
@@ -1218,11 +1218,8 @@ class CurrentCallViewModel
         contact.postValue(model)
         displayedName.postValue(model.friend.name)
 
-        val recording = call.params.isRecording
-        isRecording.postValue(recording)
-        if (recording) {
-            showRecordingToast()
-        }
+        recordingForCurrentCall = false
+        refreshRecordingState(call)
 
         val isRemoteRecording = call.remoteParams?.isRecording == true
         if (isRemoteRecording) {
@@ -1509,9 +1506,13 @@ class CurrentCallViewModel
         }
     }
 
-    @AnyThread
-    private fun showRecordingToast() {
-        showGreenToast(R.string.call_is_being_recorded, R.drawable.record_fill)
+    @WorkerThread
+    private fun refreshRecordingState(call: Call) {
+        val recording = call.isRecording
+        val started = recording && !recordingForCurrentCall
+        recordingForCurrentCall = recording
+        isRecording.postValue(recording)
+        if (started) showGreenToast(R.string.call_is_being_recorded, R.drawable.record_fill)
     }
 
     private fun volumeVuMeterTickerFlow() = flow {
