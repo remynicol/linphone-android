@@ -359,7 +359,6 @@ class SettingsViewModel
             vibrateDuringIncomingCall.postValue(core.isVibrationOnIncomingCallEnabled)
             autoRecordCalls.postValue(corePreferences.automaticallyStartCallRecording)
             separateCallRecordingChannels.postValue(corePreferences.callRecordingSeparateChannels)
-            separateCallRecordingChannels.postValue(corePreferences.callRecordingSeparateChannels)
             useSmffForCallRecording.postValue(corePreferences.callRecordingUseSmffFormat)
             callRedirectionService.postValue(corePreferences.useCallRedirectionService)
 
@@ -540,6 +539,15 @@ class SettingsViewModel
         coreContext.postOnCoreThread {
             corePreferences.automaticallyStartCallRecording = newValue
             autoRecordCalls.postValue(newValue)
+        }
+    }
+
+    @UiThread
+    fun toggleSeparateCallRecordingChannels() {
+        val newValue = separateCallRecordingChannels.value == false
+        coreContext.postOnCoreThread {
+            corePreferences.callRecordingSeparateChannels = newValue
+            separateCallRecordingChannels.postValue(corePreferences.callRecordingSeparateChannels)
         }
     }
 
