@@ -157,12 +157,22 @@ jobs:
           test_package="$(apkanalyzer manifest application-id "$APKTEST")"
           [[ "$package" =~ ^org\.linphone([.][a-z]+)?$ ]]
           test "$test_package" = "$package.test"
-          timeout 240s adb shell am instrument -w -e class org.linphone.qualification.RecordingAcceptance -e variant "$VARIANT" "$test_package/androidx.test.runner.AndroidJUnitRunner" | tee "$evidence/instrumentation.txt"
-          grep -F 'OK (1 test)' "$evidence/instrumentation.txt"
-          if [[ "$VARIANT" == stereo ]]; then names=(mono stereo); else names=(indicator); fi
-          for name in "${names[@]}"; do
+          run_scenario() {
+            local name="$1" mode="$2"
+            timeout 240s adb shell am instrument -w -e class org.linphone.qualification.RecordingAcceptance -e variant "$VARIANT" -e stereoMode "$mode" "$test_package/androidx.test.runner.AndroidJUnitRunner" | tee "$evidence/instrumentation-$name.txt"
+            grep -F 'OK (1 test)' "$evidence/instrumentation-$name.txt"
             adb exec-out run-as "$package" cat "files/recording-qualification/$name.mkv" > "$evidence/$name.mkv"
-          done
+          }
+          if [[ "$VARIANT" == stereo ]]; then
+            run_scenario mono off
+            # Recreate the application core, SIP transports and RTP timers independently.
+            adb shell am force-stop "$package"
+            adb shell pm clear "$package" | grep -Fx Success
+            adb install -r -g "$APK"
+            run_scenario stereo on
+          else
+            run_scenario indicator off
+          fi
           python3 "$evidence/check_recordings.py" "$evidence" "$VARIANT" | tee "$evidence/audio-verification.txt"
       - uses: actions/upload-artifact@v4
         if: always()
