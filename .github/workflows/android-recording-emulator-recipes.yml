@@ -1,0 +1,169 @@
+name: Exercise pinned recording features on Android emulator
+on:
+  push:
+    branches: [ci/android-recording-platform-qualification]
+    paths: ['.github/workflows/android-recording-emulator-recipes.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  emulator:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 150
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - variant: stereo
+            cache_job: stereo-emulator SDK and app
+            sdk: 8dbaed2b68c645d07dae5e3b8c6e5ec2da963fe1
+            app: 1e334f4c8794d1ff3dbbba03fa599eb906bbf5c1
+          - variant: recorder
+            cache_job: recorder-emulator SDK and app
+            sdk: 263c36519097710c8cd60526c87787bbe372ba8d
+            app: e36a7807b5d16317ed8cbc80c34b330431282c76
+    env:
+      APP_SHA: ${{ matrix.app }}
+      SDK_SHA: ${{ matrix.sdk }}
+      VARIANT: ${{ matrix.variant }}
+      IMAGE: system-images;android-35;google_apis;x86_64
+    steps:
+      - name: Wait for the existing exact x86_64 SDK cache
+        timeout-minutes: 100
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CACHE_JOB: ${{ matrix.cache_job }}
+        run: |
+          set -euo pipefail
+          for i in $(seq 1 190); do
+            response="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/48802535842/jobs" 2>/dev/null || true)"
+            if test -n "$response"; then
+              job_status="$(jq -r --arg job "$CACHE_JOB" '.jobs[] | select(.name == $job) | .status' <<< "$response")"
+              cache_status="$(jq -r --arg job "$CACHE_JOB" '.jobs[] | select(.name == $job) | .steps[] | select(.name == "Save exact SDK Maven repository before app build") | .conclusion // ""' <<< "$response")"
+              hit_status="$(jq -r --arg job "$CACHE_JOB" '.jobs[] | select(.name == $job) | .steps[] | select(.name == "Restore exact SDK Maven repository") | .conclusion // ""' <<< "$response")"
+              if [[ "$cache_status" == success ]]; then
+                echo "Prior pin-specific x86_64 cache was saved."
+                exit 0
+              fi
+              if [[ "$job_status" == completed ]]; then
+                [[ "$cache_status" == skipped && "$hit_status" == success ]] && exit 0
+                echo "Prior native job ended without saving the exact SDK cache: $cache_status."
+                exit 1
+              fi
+            fi
+            sleep 30
+          done
+          echo "Timed out waiting for the prior native job; did not rebuild the SDK."
+          exit 1
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ matrix.app }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: android-actions/setup-android@v3
+        with:
+          cmdline-tools-version: '15859902'
+          packages: platform-tools
+      - uses: actions/cache/restore@v4
+        with:
+          path: ${{ runner.temp }}/linphone-sdk/build-android/maven_repository
+          key: android-aar-v1-ubuntu24-x86_64-r30-jdk17-mkv-master-${{ env.SDK_SHA }}
+          fail-on-cache-miss: true
+      - uses: actions/cache/restore@v4
+        with:
+          path: |
+            ~/.gradle/caches/modules-2
+            ~/.gradle/wrapper/dists
+          key: android-gradle-v1-ubuntu24-${{ github.run_id }}-${{ github.run_attempt }}-${{ matrix.variant }}
+          restore-keys: |
+            android-gradle-v1-ubuntu24-
+      - name: Install Android emulator, API image, and compile platforms
+        timeout-minutes: 15
+        shell: bash
+        run: |
+          set -euxo pipefail
+          sdkmanager "platforms;android-34" "platforms;android-37.0" "platform-tools" "emulator" "$IMAGE"
+          test -c /dev/kvm
+          sudo chmod g+rw /dev/kvm
+          sudo chgrp "$(id -gn)" /dev/kvm
+          command -v ffmpeg
+          command -v ffprobe
+      - name: Build exact app source with test-only x86_64 packaging and instrumentation
+        timeout-minutes: 25
+        shell: bash
+        run: |
+          set -euxo pipefail
+          test "$(git rev-parse HEAD)" = "$APP_SHA"
+          test -f "$RUNNER_TEMP/linphone-sdk/build-android/maven_repository/org/linphone/linphone-sdk-android/maven-metadata.xml"
+          evidence="$RUNNER_TEMP/recording-qualification"
+          mkdir -p "$evidence" app/src/androidTest/java/org/linphone/qualification
+          git show "${{ github.sha }}:ci/android-recording-acceptance/RecordingAcceptance.kt" > app/src/androidTest/java/org/linphone/qualification/RecordingAcceptance.kt
+          git show "${{ github.sha }}:ci/android-recording-acceptance/check_recordings.py" > "$evidence/check_recordings.py"
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path("app/build.gradle.kts")
+          s = p.read_text()
+          old = 'abiFilters += listOf("armeabi-v7a", "arm64-v8a")'
+          assert s.count(old) == 1
+          assert s.count("    defaultConfig {") == 1
+          assert s.count("\ndependencies {") == 1
+          s = s.replace(old, 'abiFilters += listOf("x86_64")')
+          s = s.replace("    defaultConfig {", '    defaultConfig {\n        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"')
+          s = s.replace("\ndependencies {", '\ndependencies {\n    androidTestImplementation("androidx.test:runner:1.6.2")\n    androidTestImplementation("androidx.test.ext:junit:1.2.1")')
+          p.write_text(s)
+          PY
+          test "$(git diff --name-only)" = "app/build.gradle.kts"
+          printf 'app=%s\nsdk=%s\nabi=x86_64\n' "$APP_SHA" "$SDK_SHA" > "$evidence/provenance.txt"
+          git diff -- app/build.gradle.kts > "$evidence/packaging-only.patch"
+          chmod +x gradlew
+          ./gradlew --no-daemon -PLinphoneSdkBuildDir="$RUNNER_TEMP/linphone-sdk/build-android" assembleDebug assembleDebugAndroidTest 2>&1 | tee "$evidence/build.log"
+          grep -F 'Using locally built SDK from maven repository' "$evidence/build.log"
+          ! grep -F 'Using CI built SDK from maven repository' "$evidence/build.log"
+          apk="$(find app/build/outputs/apk/debug -name '*.apk' -print -quit)"
+          apktest="$(find app/build/outputs/apk/androidTest/debug -name '*.apk' -print -quit)"
+          test -f "$apk" && test -f "$apktest"
+          unzip -Z1 "$apk" > "$evidence/apk-members.txt"
+          grep -Eq '^lib/x86_64/.*\.so$' "$evidence/apk-members.txt"
+          echo "APK=$apk" >> "$GITHUB_ENV"
+          echo "APKTEST=$apktest" >> "$GITHUB_ENV"
+      - name: Emulator SIP call and recording checks
+        timeout-minutes: 20
+        shell: bash
+        run: |
+          set -euo pipefail
+          evidence="$RUNNER_TEMP/recording-qualification"
+          echo no | avdmanager create avd --force --name qualification --package "$IMAGE"
+          "$ANDROID_HOME/emulator/emulator" -avd qualification -no-window -no-snapshot -no-boot-anim -gpu swiftshader_indirect -no-audio -accel on > "$evidence/emulator.log" 2>&1 &
+          trap 'timeout 30s adb logcat -d > "$evidence/logcat.txt" 2>&1 || true; adb emu kill || true' EXIT
+          timeout 240s adb wait-for-device
+          for i in $(seq 1 100); do
+            [[ "$(adb shell getprop sys.boot_completed | tr -d '\r')" == 1 ]] && break
+            sleep 2
+          done
+          test "$(adb shell getprop sys.boot_completed | tr -d '\r')" = 1
+          adb shell input keyevent 82
+          adb install -g "$APK"
+          adb install -g "$APKTEST"
+          package="$(apkanalyzer manifest application-id "$APK")"
+          test_package="$(apkanalyzer manifest application-id "$APKTEST")"
+          [[ "$package" =~ ^org\.linphone([.][a-z]+)?$ ]]
+          test "$test_package" = "$package.test"
+          timeout 240s adb shell am instrument -w -e class org.linphone.qualification.RecordingAcceptance -e variant "$VARIANT" "$test_package/androidx.test.runner.AndroidJUnitRunner" | tee "$evidence/instrumentation.txt"
+          grep -F 'OK (1 test)' "$evidence/instrumentation.txt"
+          if [[ "$VARIANT" == stereo ]]; then names=(mono stereo); else names=(indicator); fi
+          for name in "${names[@]}"; do
+            adb exec-out run-as "$package" cat "files/recording-qualification/$name.mkv" > "$evidence/$name.mkv"
+          done
+          python3 "$evidence/check_recordings.py" "$evidence" "$VARIANT" | tee "$evidence/audio-verification.txt"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: android-recording-emulator-${{ matrix.variant }}-evidence
+          path: ${{ runner.temp }}/recording-qualification/
+          retention-days: 7
+          if-no-files-found: warn
