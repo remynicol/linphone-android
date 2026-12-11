@@ -13,12 +13,9 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - variant: stereo
-            sdk: ce1c60438b388acf1078f7d4464554a1eb6dbd22
-            app: 1e334f4c8794d1ff3dbbba03fa599eb906bbf5c1
           - variant: recorder
-            sdk: 4e86d2e699e731ad6c7657a103c39f3ccd8e589d
-            app: 7abecef28e675be62dce0848363a1cb333bbfb77
+            sdk: 263c36519097710c8cd60526c87787bbe372ba8d
+            app: e36a7807b5d16317ed8cbc80c34b330431282c76
     name: ${{ matrix.variant }} SDK and app
     env:
       SDK_SHA: ${{ matrix.sdk }}
