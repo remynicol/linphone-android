@@ -91,6 +91,10 @@ jobs:
           test -c /dev/kvm
           sudo chmod g+rw /dev/kvm
           sudo chgrp "$(id -gn)" /dev/kvm
+          if ! command -v ffmpeg || ! command -v ffprobe; then
+            sudo apt-get -o Acquire::Retries=3 update
+            sudo apt-get -o Acquire::Retries=3 install -y --no-install-recommends ffmpeg
+          fi
           command -v ffmpeg
           command -v ffprobe
       - name: Build exact app source with test-only x86_64 packaging and instrumentation
