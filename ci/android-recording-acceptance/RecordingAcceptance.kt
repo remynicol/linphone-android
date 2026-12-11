@@ -30,6 +30,7 @@ class RecordingAcceptance {
     private val instrumentation = InstrumentationRegistry.getInstrumentation()
     private val context = instrumentation.targetContext
     private val variant = InstrumentationRegistry.getArguments().getString("variant").orEmpty()
+    private val stereoMode = InstrumentationRegistry.getArguments().getString("stereoMode").orEmpty()
     private val folder = File(context.filesDir, "recording-qualification").apply { mkdirs() }
     private var tick = false
 
@@ -101,8 +102,21 @@ class RecordingAcceptance {
             check(call.acceptWithParams(params) == 0)
             call
         }
-        waitFor("both SIP streams running for " + name) {
-            onCore { stateIs(outgoing, "StreamsRunning") && stateIs(incoming, "StreamsRunning") }
+        var states = ""
+        try {
+            waitFor("both SIP streams running for " + name) {
+                val pair = onCore { outgoing.state.name to incoming.state.name }
+                val status = pair.toString()
+                if (status != states) {
+                    states = status
+                    instrumentation.sendStatus(0, Bundle().apply {
+                        putString("stream", "QUALIFICATION SIP " + name + " " + status + "\n")
+                    })
+                }
+                pair.first == "StreamsRunning" && pair.second == "StreamsRunning"
+            }
+        } catch (e: AssertionError) {
+            throw AssertionError(e.message + "; last app/peer states " + states, e)
         }
         return outgoing to incoming
     }
@@ -129,7 +143,7 @@ class RecordingAcceptance {
 
     @Test
     fun recordsRealLoopbackCallsThroughApplication() {
-        check(variant == "recorder" || variant == "stereo")
+        check(variant == "recorder" || (variant == "stereo" && stereoMode in listOf("on", "off")))
         val near = tone("local.wav", 440.0)
         val far = tone("remote.wav", 1000.0)
         waitFor("app core On") { runCatching { onCore { it.globalState.name == "On" } }.getOrDefault(false) }
@@ -140,7 +154,7 @@ class RecordingAcceptance {
             check(app.accountList.isEmpty()) { "Test requires an isolated accountless app" }
             corePreferences.automaticallyStartCallRecording = false
             corePreferences.callRecordingUseSmffFormat = false
-            corePreferences.callRecordingSeparateChannels = false
+            if (variant == "stereo") corePreferences.config.setBool("sound", "recording_separate_channels", false)
             app.setUseFiles(true)
             app.playFile = near.absolutePath
             // Ephemeral local UDP listening transport; UDP SIP destinations stay loopback.
@@ -171,26 +185,24 @@ class RecordingAcceptance {
                     settings.javaClass.getMethod("getSeparateCallRecordingChannels").invoke(settings) as LiveData<*>
                 }
                 waitFor("stereo setting initially off") { onMain { preference.value == false } }
-                for (stereo in listOf(false, true)) {
-                    if (stereo) {
-                        // Only the stereo variant references its app-specific preference action.
-                        onMain {
-                            settings.javaClass.getMethod("toggleSeparateCallRecordingChannels").invoke(settings)
-                        }
-                        waitFor("stereo preference persisted in app core config") {
-                            onCore { corePreferences.callRecordingSeparateChannels } &&
-                                onMain { preference.value == true }
-                        }
+                val stereo = stereoMode == "on"
+                if (stereo) {
+                    onMain {
+                        settings.javaClass.getMethod("toggleSeparateCallRecordingChannels").invoke(settings)
                     }
-                    val name = if (stereo) "stereo" else "mono"
-                    val (local, _) = launchLoopback(peer, port, name)
-                    val model = onMain { provider[CurrentCallViewModel::class.java] }
-                    waitFor("recording control enabled") { onMain { model.isRecordingEnabled.value == true } }
-                    onCore { local.startRecording() }
-                    SystemClock.sleep(3000)
-                    onCore { local.stopRecording() }
-                    report(name, closeCall(local, name))
+                    waitFor("stereo preference persisted in app core config") {
+                        onCore { corePreferences.config.getBool("sound", "recording_separate_channels", false) } &&
+                            onMain { preference.value == true }
+                    }
                 }
+                val name = if (stereo) "stereo" else "mono"
+                val (local, _) = launchLoopback(peer, port, name)
+                val model = onMain { provider[CurrentCallViewModel::class.java] }
+                waitFor("recording control enabled") { onMain { model.isRecordingEnabled.value == true } }
+                onCore { local.startRecording() }
+                SystemClock.sleep(3000)
+                onCore { local.stopRecording() }
+                report(name, closeCall(local, name))
             } else {
                 val (local, _) = launchLoopback(peer, port, "indicator")
                 val model = onMain { provider[CurrentCallViewModel::class.java] }
@@ -199,18 +211,18 @@ class RecordingAcceptance {
                 }
                 recorderCommand(model)
                 waitFor("manual command starts native recorder and app indicator") {
-                    onCore { local.javaClass.getMethod("isLocalRecordingActive").invoke(local) == true } &&
+                    onCore { Call::class.java.getMethod("isLocalRecordingActive").invoke(local) == true } &&
                        onMain { model.isRecording.value == true }
                 }
                 SystemClock.sleep(2300)
                 recorderCommand(model)
                 waitFor("manual command stops native recorder and app indicator") {
-                    onCore { local.javaClass.getMethod("isLocalRecordingActive").invoke(local) == false } &&
+                    onCore { Call::class.java.getMethod("isLocalRecordingActive").invoke(local) == false } &&
                        onMain { model.isRecording.value == false }
                 }
                 recorderCommand(model)
                 waitFor("manual command starts recorder again") {
-                    onCore { local.javaClass.getMethod("isLocalRecordingActive").invoke(local) == true } &&
+                    onCore { Call::class.java.getMethod("isLocalRecordingActive").invoke(local) == true } &&
                        onMain { model.isRecording.value == true }
                 }
                 SystemClock.sleep(2000)
