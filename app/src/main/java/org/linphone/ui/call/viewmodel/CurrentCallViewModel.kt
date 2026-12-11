@@ -856,7 +856,7 @@ class CurrentCallViewModel
         coreContext.postOnCoreThread {
             if (::currentCall.isInitialized) {
                 val call = currentCall
-                val wasRecording = call.isRecording
+                val wasRecording = call.isLocalRecordingActive
                 if (wasRecording) {
                     Log.i("$TAG Stopping call recording")
                     call.stopRecording()
@@ -1508,7 +1508,7 @@ class CurrentCallViewModel
 
     @WorkerThread
     private fun refreshRecordingState(call: Call) {
-        val recording = call.isRecording
+        val recording = call.isLocalRecordingActive
         val started = recording && !recordingForCurrentCall
         recordingForCurrentCall = recording
         isRecording.postValue(recording)
