@@ -1,4 +1,5 @@
 name: Personal Linphone Android recording build
+# Run requested after Android Actions was re-enabled; exact build pins unchanged.
 on:
   push:
     branches: [ci/personal-master-recording-android-20261213]
