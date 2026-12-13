@@ -146,6 +146,52 @@
                         app:layout_constraintTop_toBottomOf="@id/enable_fec_switch" />
 
                     <androidx.appcompat.widget.AppCompatTextView
+                        style="@style/settings_title_style"
+                        android:onClick="@{() -> viewModel.toggleSeparateCallRecordingChannels()}"
+                        android:id="@+id/separate_recording_channels_title"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="16dp"
+                        android:layout_marginEnd="10dp"
+                        android:text="@string/settings_calls_separate_recording_channels_title"
+                        android:labelFor="@id/separate_recording_channels_switch"
+                        app:layout_constraintTop_toTopOf="@id/separate_recording_channels_switch"
+                        app:layout_constraintStart_toStartOf="parent"
+                        app:layout_constraintEnd_toStartOf="@id/separate_recording_channels_switch"/>
+
+                    <androidx.appcompat.widget.AppCompatTextView
+                        style="@style/settings_subtitle_style"
+                        android:onClick="@{() -> viewModel.toggleSeparateCallRecordingChannels()}"
+                        android:id="@+id/separate_recording_channels_subtitle"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="16dp"
+                        android:layout_marginEnd="10dp"
+                        android:text="@string/settings_calls_separate_recording_channels_subtitle"
+                        app:layout_constraintTop_toBottomOf="@id/separate_recording_channels_title"
+                        app:layout_constraintStart_toStartOf="parent"
+                        app:layout_constraintEnd_toStartOf="@id/separate_recording_channels_switch"/>
+
+                    <com.google.android.material.materialswitch.MaterialSwitch
+                        style="@style/material_switch_style"
+                        android:id="@+id/separate_recording_channels_switch"
+                        android:onClick="@{() -> viewModel.toggleSeparateCallRecordingChannels()}"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="20dp"
+                        android:layout_marginEnd="16dp"
+                        android:checked="@{viewModel.separateCallRecordingChannels}"
+                        app:layout_constraintEnd_toEndOf="parent"
+                        app:layout_constraintTop_toBottomOf="@id/use_smff_call_recording_switch" />
+
+                    <androidx.constraintlayout.widget.Barrier
+                        android:id="@+id/separate_recording_channels_bottom"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        app:barrierDirection="bottom"
+                        app:constraint_referenced_ids="separate_recording_channels_subtitle,separate_recording_channels_switch"/>
+
+                    <androidx.appcompat.widget.AppCompatTextView
                         style="@style/settings_title_padding_style"
                         android:id="@+id/media_encryption_label"
                         android:layout_width="wrap_content"
@@ -155,7 +201,7 @@
                         android:text="@string/settings_advanced_media_encryption_title"
                         android:labelFor="@id/media_encryption"
                         app:layout_constraintStart_toStartOf="parent"
-                        app:layout_constraintTop_toBottomOf="@id/use_smff_call_recording_switch"/>
+                        app:layout_constraintTop_toBottomOf="@id/separate_recording_channels_bottom"/>
 
                     <androidx.appcompat.widget.AppCompatSpinner
                         style="@style/default_text_style"
