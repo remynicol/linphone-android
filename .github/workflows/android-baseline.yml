@@ -128,7 +128,18 @@ jobs:
             if [ "$attempt" -eq 3 ]; then exit 1; fi
             sleep "$((attempt * 15))"
           done
-          git submodule foreach --recursive 'git fetch --tags --no-recurse-submodules origin'
+          git submodule foreach --recursive '
+            for delay in 0 12 30 55; do
+              sleep "$delay"
+              if timeout 90s git fetch --tags --no-recurse-submodules origin; then
+                test "$(git rev-parse HEAD)" = "$sha1"
+                exit $?
+              fi
+            done
+            exit 1
+          '
+          git submodule status --recursive > "$RUNNER_TEMP/pinned-sdk-submodules.txt"
+          ! grep -Eq '^[-+U]' "$RUNNER_TEMP/pinned-sdk-submodules.txt"
           git -C bctoolbox describe --tags
       # The upstream SDK R30 build image uses JDK 17; the app requires JDK 21.
       - name: Set up Java 17 for SDK packaging
@@ -144,6 +155,18 @@ jobs:
           set -euxo pipefail
           cd "$RUNNER_TEMP/linphone-sdk"
           export CCACHE_BASEDIR="$RUNNER_TEMP/linphone-sdk"
+          # CI-only recovery for Maven Central 429 during SDK Gradle bootstrap.
+          # The GCS Maven Central mirror serves the same coordinates and versions.
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path("cmake/Android/gradle/build.gradle.cmake")
+          s = p.read_text()
+          import re
+          s, n = re.subn(r"(?m)^(\s*)jcenter\(\)[ \t]*$", r'\1maven { url "https://maven-central.storage-download.googleapis.com/maven2/" }', s)
+          assert n == 2, n
+          p.write_text(s)
+          PY
+          test "$(git diff --name-only)" = "cmake/Android/gradle/build.gradle.cmake"
           cmake --preset=android-sdk -G Ninja -B build-android -DCMAKE_BUILD_TYPE=RelWithDebInfo -DLINPHONESDK_ANDROID_ARCHS=arm64 -DENABLE_MKV=ON
           java -version
           cmake --build build-android --parallel 2 2>&1 | tee "$RUNNER_TEMP/sdk-build.log"
@@ -242,6 +265,7 @@ jobs:
           name: android-master-${{ matrix.variant }}-logs
           path: |
             ${{ runner.temp }}/sdk-packages.txt
+            ${{ runner.temp }}/pinned-sdk-submodules.txt
             ${{ runner.temp }}/sdk-build.log
             ${{ runner.temp }}/android-build.log
             ${{ runner.temp }}/apk-native-libraries.txt
