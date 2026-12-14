@@ -13,6 +13,7 @@ Group changes to describe their impact on the project, as follows:
 ## [6.3.0] - Unreleased
 
 ### Added
+- Add **Separate audio channels** under **Settings > Calls > Advanced call settings** for one-to-one call recordings. When enabled, the local voice is on the left and the remote voice on the right. Recordings are mixed by default.
 - Client secret support to OIDC authentication
 - Call Redirection Service APIs allowing to redirect a GSM call to a SIP address via Linphone
 - Keep menu button highlight while popup window is visible
