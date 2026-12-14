@@ -103,6 +103,7 @@ android {
     compileSdkVersion("android-37.2") // Android 17 QPR2 (Cinnamon Bun)
 
     defaultConfig {
+        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         applicationId = packageName
         minSdk = 28 // Android 9 (Pie)
         targetSdk = 37 // Android 17 (Cinnamon Bun)
@@ -273,6 +274,8 @@ dependencies {
 
     implementation(libs.linphone)
 
+    androidTestImplementation("androidx.test:runner:1.6.2")
+    androidTestImplementation("androidx.test.ext:junit:1.2.1")
     testImplementation(libs.junit)
     testImplementation(libs.mockk)
 }
