@@ -17,6 +17,9 @@ Group changes to describe their impact on the project, as follows:
 - Call Redirection Service APIs allowing to redirect a GSM call to a SIP address via Linphone
 - Keep menu button highlight while popup window is visible
 
+### Fixed
+- Keep the call screen’s recording indicator and start/stop control in sync with the local recorder.
+
 ## [6.2.12] - 2026-12-11
 
 ### Added
