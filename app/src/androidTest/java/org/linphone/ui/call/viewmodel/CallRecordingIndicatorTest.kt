@@ -170,7 +170,7 @@ class CallRecordingIndicatorTest {
             appPorts.tlsPort = 0
             app.transports = appPorts
             val peer = checkNotNull(f.createCore(null, null, context))
-            peer.isAutoIterateEnabled = false
+            peer.enableAutoIterate(false)
             peer.setUseFiles(true)
             peer.playFile = far.absolutePath
             val ports = peer.transports
