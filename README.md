@@ -40,6 +40,10 @@ You can take a look at the [CHANGELOG.md](CHANGELOG.md) file for a non-exhaustiv
 
 This release only works on Android OS 9.0 and newer.
 
+## Separate-channel call recording
+
+For a one-to-one call, open **Settings > Calls > Advanced call settings** and enable **Separate audio channels**. The recording puts your voice on the left and the other caller’s voice on the right, so you can listen to or transcribe each voice separately. The option is off by default, which mixes both voices. Turning it on does not start recording or change automatic recording.
+
 # Building the app
 
 If you have Android Studio, simply open the project, wait for the gradle synchronization and then build/install the app.  
